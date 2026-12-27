@@ -1,0 +1,31 @@
+# TEMPLATE - replace with your own verified facts. The LLM may only select IDs below.
+identity:
+  full_name: "Your Name"
+  email: "you@example.com"
+  phone: "+1-555-0100"
+  location: "City, Country"
+  links:
+    github: "https://github.com/your-handle"
+    linkedin: "https://www.linkedin.com/in/your-handle"
+constraints:
+  target_roles: ["Software Engineer", "Backend Engineer", "ML Engineer"]
+  locations: ["Remote", "San Francisco, CA"]
+  max_yoe: 3
+  company_blocklist: ["ExampleBadCorp"]
+projects:
+  - id: proj_example_api
+    name: "Example API Service"
+    tech_stack: ["python", "fastapi", "postgresql"]
+    repo_url: "https://github.com/your-handle/example-api"
+    bullets:
+      - id: proj_example_api_b1
+        text: "Replace with a verified bullet describing real work."
+        tags: ["backend", "api"]
+      - id: proj_example_api_b2
+        text: "Replace with another verified bullet."
+        tags: ["database", "performance"]
+standard_answers:
+  - question: "Are you authorized to work in the country?"
+    answer: "Replace with your verified answer."
+  - question: "Will you require visa sponsorship?"
+    answer: "Replace with your verified answer."
