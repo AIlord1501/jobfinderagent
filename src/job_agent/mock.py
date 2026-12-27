@@ -1,4 +1,4 @@
-"""Offline fixtures for `cli ingest --mock` and tests: no network, no Gemini."""
+"""Offline fixtures for `cli ingest --mock` and tests: no network, no LLM."""
 from __future__ import annotations
 
 import hashlib
@@ -28,7 +28,7 @@ class MockConnector:
 
 
 class MockLLM:
-    """Deterministic stand-in for Gemini."""
+    """Deterministic stand-in for the LLM."""
 
     async def extract_job(self, raw_text: str, image_bytes: bytes | None = None) -> NormalizedJob:
         if "Acme Robotics" in raw_text:

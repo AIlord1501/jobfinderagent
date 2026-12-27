@@ -10,25 +10,34 @@ from job_agent.connectors.registry import ALL_SOURCES, build_connectors, load_so
 from job_agent.db.session import make_engine, make_sessionmaker
 from job_agent.pipeline.ingest import run_ingest
 from job_agent.schemas import MasterProfile
-from job_agent.settings import get_settings
+from job_agent.config import get_settings
+
+
+def _make_llm(s):
+    """LLMClient, or None (with a warning) when a local Ollama server is configured but unreachable."""
+    from job_agent.llm.client import LLMClient
+    models = [s.LLM_FAST_MODEL, s.EMBEDDING_MODEL]
+    if any(m.startswith(("ollama/", "ollama_chat/")) for m in models):
+        import httpx
+        try:
+            httpx.get(f"{s.OLLAMA_API_BASE}/api/tags", timeout=3).raise_for_status()
+        except httpx.HTTPError:
+            print(f"WARNING: Ollama not reachable at {s.OLLAMA_API_BASE} - unstructured sources are "
+                  "skipped and structured jobs are stored without embeddings.", file=sys.stderr)
+            return None
+    return LLMClient(s)
 
 
 async def _ingest(args: argparse.Namespace) -> int:
     s = get_settings()
-    profile = MasterProfile.load(s.profile_path)
+    profile = MasterProfile.load(s.PROFILE_PATH)
     if args.mock:
         from job_agent.mock import MockConnector, MockLLM
         connectors, llm = [MockConnector()], MockLLM()
     else:
         names = [x.strip() for x in args.sources.split(",")] if args.sources else None
-        connectors = build_connectors(load_sources_config(s.sources_path), names)
-        llm = None
-        if s.gemini_api_key:
-            from job_agent.llm.client import GeminiClient
-            llm = GeminiClient(s)
-        else:
-            print("WARNING: GEMINI_API_KEY not set - unstructured sources are skipped and "
-                  "structured jobs are stored without embeddings.", file=sys.stderr)
+        connectors = build_connectors(load_sources_config(s.SOURCES_PATH), names)
+        llm = _make_llm(s)
     since = datetime.now(timezone.utc) - timedelta(days=args.since_days)
     engine = make_engine(null_pool=True)
     try:

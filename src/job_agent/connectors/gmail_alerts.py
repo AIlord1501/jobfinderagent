@@ -11,7 +11,7 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from job_agent.connectors.base import html_to_text, unstructured_payload
 from job_agent.schemas import RawOpportunity
-from job_agent.settings import Settings, get_settings
+from job_agent.config import Settings, get_settings
 
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 JOB_LINK_RE = re.compile(r"/(?:comm/)?jobs/view/(\d+)|wellfound\.com/(?:jobs|l)/([\w-]+)")
@@ -85,9 +85,9 @@ def load_gmail_service(settings: Settings):
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
 
-    if not os.path.exists(settings.gmail_token_path):
+    if not os.path.exists(settings.GMAIL_TOKEN_PATH):
         return None
-    creds = Credentials.from_authorized_user_file(settings.gmail_token_path, SCOPES)
+    creds = Credentials.from_authorized_user_file(settings.GMAIL_TOKEN_PATH, SCOPES)
     if not creds.valid:
         if creds.expired and creds.refresh_token:
             creds.refresh(Request())
@@ -128,6 +128,6 @@ def authorize_interactive(settings: Settings | None = None) -> None:
     """One-time OAuth flow (run locally via `cli auth-gmail`)."""
     from google_auth_oauthlib.flow import InstalledAppFlow
     s = settings or get_settings()
-    creds = InstalledAppFlow.from_client_secrets_file(s.google_credentials_path, SCOPES).run_local_server(port=0)
-    with open(s.gmail_token_path, "w") as f:
+    creds = InstalledAppFlow.from_client_secrets_file(s.GOOGLE_CREDENTIALS_PATH, SCOPES).run_local_server(port=0)
+    with open(s.GMAIL_TOKEN_PATH, "w") as f:
         f.write(creds.to_json())

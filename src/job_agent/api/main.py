@@ -4,7 +4,7 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 
 from job_agent.db.session import make_engine
-from job_agent.settings import get_settings
+from job_agent.config import get_settings
 
 app = FastAPI(title="Job Agent")
 
@@ -34,7 +34,7 @@ async def _check_redis(url: str) -> bool:
 @app.get("/health")
 async def health() -> JSONResponse:
     s = get_settings()
-    pg, rd = await _check_postgres(s.database_url), await _check_redis(s.redis_url)
+    pg, rd = await _check_postgres(s.DATABASE_URL), await _check_redis(s.REDIS_URL)
     ok = pg and rd
     return JSONResponse(
         {"status": "ok" if ok else "degraded", "postgres": pg, "redis": rd},

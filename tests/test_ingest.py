@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import httpx
+import litellm
+import pytest
 from sqlalchemy import func, select
 
 from job_agent.connectors.ats_greenhouse import GreenhouseConnector
@@ -14,12 +16,12 @@ from job_agent.connectors.registry import build_connectors
 from job_agent.connectors.telegram_channels import TelegramChannelsConnector
 from job_agent.db.models import Job, RawOpportunity as RawRow
 from job_agent.db.session import make_engine, make_sessionmaker
-from job_agent.llm.client import GeminiClient
+from job_agent.llm.client import LLMClient
 from job_agent.mock import HN_POST, SPAM, MockLLM
 from job_agent.pipeline.ingest import run_ingest
 from job_agent.pipeline.prefilter import prefilter_job, prefilter_text
 from job_agent.schemas import Constraints, NormalizedJob
-from job_agent.settings import Settings
+from job_agent.config import Settings
 
 C = Constraints(target_roles=["Software Engineer"], locations=["Remote", "San Francisco, CA"],
                 max_yoe=3, company_blocklist=["BadCorp"])
@@ -93,38 +95,91 @@ async def test_gmail_alert_parsing_and_telegram_skip():
     raws = await GmailAlertsConnector("q", service=FakeGmail()).fetch(SINCE)
     assert len(raws) == 1 and raws[0].external_id == "m1:123456"
     assert "Initech" in raws[0].raw_payload["text"]
-    tg = TelegramChannelsConnector(["chan"], settings=Settings(telegram_api_id=0))
+    tg = TelegramChannelsConnector(["chan"], settings=Settings(TELEGRAM_API_ID=0))
     assert await tg.fetch(SINCE) == []  # gracefully skipped
     assert [c.source_name for c in build_connectors({}, ["greenhouse", "hn"])] == ["greenhouse", "hn"]
 
 
-class FakeGenaiClient:
-    """Stands in for genai.Client: returns canned JSON per input."""
-    def __init__(self):
-        self.calls = []
-        self.aio = SimpleNamespace(models=SimpleNamespace(generate_content=self._gen, embed_content=self._emb))
+class FakeLiteLLM:
+    """Replaces litellm.acompletion / aembedding."""
+    def __init__(self, bad_first: int = 0, emb_dim: int = 768):
+        self.calls, self.bad_first, self.emb_dim, self.n = [], bad_first, emb_dim, 0
 
-    async def _gen(self, model, contents, config):
-        self.calls.append((model, config))
-        job = ({"is_job_post": True, "company_norm": "Acme Robotics", "title_norm": "Software Engineer",
-                "work_mode": "remote", "jd_text": contents[0]} if "Acme" in contents[0] else {"is_job_post": False})
-        return SimpleNamespace(text=json.dumps(job))
+    async def acompletion(self, **kw):
+        self.calls.append(kw)
+        self.n += 1
+        text = kw["messages"][1]["content"]
+        text = text if isinstance(text, str) else text[0]["text"]
+        if self.n <= self.bad_first:
+            out = "not json {"
+        else:
+            out = json.dumps({"is_job_post": True, "company_norm": "Acme Robotics", "title_norm": "Software Engineer",
+                              "work_mode": "remote", "jd_text": text} if "Acme" in text else {"is_job_post": False})
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=out))])
 
-    async def _emb(self, model, contents, config):
-        return SimpleNamespace(embeddings=[SimpleNamespace(values=[3.0, 4.0] + [0.0] * 766)])
+    async def aembedding(self, **kw):
+        self.calls.append(kw)
+        return SimpleNamespace(data=[{"embedding": [3.0, 4.0] + [0.0] * (self.emb_dim - 2)}])
 
 
-async def test_gemini_client_flash_schema_and_spam_rejection():
-    fake = FakeGenaiClient()
-    g = GeminiClient(Settings(gemini_api_key="x"), client=fake)
-    job = await g.extract_job(HN_POST)
-    spam = await g.extract_job(SPAM)
+def patch_litellm(monkeypatch, fake: FakeLiteLLM):
+    monkeypatch.setattr(litellm, "acompletion", fake.acompletion)
+    monkeypatch.setattr(litellm, "aembedding", fake.aembedding)
+
+
+async def test_llm_extraction_schema_spam_rejection_and_embedding(monkeypatch):
+    fake = FakeLiteLLM()
+    patch_litellm(monkeypatch, fake)
+    g = LLMClient(Settings())
+    job, spam = await g.extract_job(HN_POST), await g.extract_job(SPAM)
     assert job.is_job_post and job.company_norm == "Acme Robotics" and job.work_mode == "remote"
     assert spam.is_job_post is False
-    model, config = fake.calls[0]
-    assert model == "gemini-2.5-flash" and config.response_schema is NormalizedJob
+    kw = fake.calls[0]
+    assert kw["model"] == "ollama_chat/qwen2.5:7b" and kw["response_format"] is NormalizedJob
+    assert kw["api_base"] == "http://localhost:11434"
     emb = await g.embed_text("hi")
+    ekw = fake.calls[-1]
+    assert ekw["model"] == "ollama/nomic-embed-text" and ekw["input"] == ["hi"] and ekw["api_base"]
     assert len(emb) == 768 and abs(emb[0] - 0.6) < 1e-9  # L2-normalized
+
+
+async def test_vision_model_used_for_images(monkeypatch):
+    fake = FakeLiteLLM()
+    patch_litellm(monkeypatch, fake)
+    await LLMClient(Settings()).extract_job("Acme post", image_bytes=b"\x89PNG")
+    kw = fake.calls[0]
+    assert kw["model"] == "ollama_chat/qwen2.5vl:7b"
+    assert kw["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+async def test_malformed_json_retries_then_gives_up(monkeypatch):
+    fake = FakeLiteLLM(bad_first=2)  # 2 bad outputs, 3rd good -> within max 2 retries
+    patch_litellm(monkeypatch, fake)
+    assert (await LLMClient(Settings()).extract_job(HN_POST)).is_job_post
+    assert fake.n == 3
+    fake = FakeLiteLLM(bad_first=3)
+    patch_litellm(monkeypatch, fake)
+    with pytest.raises(ValueError):
+        await LLMClient(Settings()).extract_job(HN_POST)
+    assert fake.n == 3
+
+
+async def test_embedding_dim_assertion_and_prefix_guard(monkeypatch):
+    patch_litellm(monkeypatch, FakeLiteLLM(emb_dim=384))
+    with pytest.raises(AssertionError):
+        await LLMClient(Settings()).embed_text("x")
+    with pytest.raises(ValueError):
+        LLMClient(Settings(LLM_FAST_MODEL="ollama/qwen2.5:7b"))
+
+
+async def test_cloud_override_via_settings(monkeypatch):
+    fake = FakeLiteLLM()
+    patch_litellm(monkeypatch, fake)
+    s = Settings(LLM_FAST_MODEL="gemini/gemini-2.5-flash", LLM_API_KEY="k", EMBEDDING_MODEL="gemini/gemini-embedding-001")
+    await LLMClient(s).extract_job(HN_POST)
+    await LLMClient(s).embed_text("x")
+    assert "api_base" not in fake.calls[0] and fake.calls[0]["api_key"] == "k"
+    assert fake.calls[1]["dimensions"] == 768
 
 
 def test_prefilter():

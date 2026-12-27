@@ -17,8 +17,8 @@ dependencies = [
     "feedparser>=6.0.14",
     "google-api-python-client>=2.204.1",
     "google-auth-oauthlib>=1.6.0",
-    "google-genai>=3.12.0",
     "httpx>=0.29.0",
+    "litellm>=1.115.1",
     "pgvector>=0.5.1",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
@@ -28,6 +28,11 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.10",
     "telethon>=1.46.0",
     "uvicorn>=0.58.0",
+]
+
+[project.optional-dependencies]
+gemini = [
+    "google-genai>=3.12.0",
 ]
 
 [build-system]

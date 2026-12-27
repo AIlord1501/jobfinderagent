@@ -8,7 +8,7 @@ from typing import Any
 
 from job_agent.connectors.base import limiter_for, unstructured_payload
 from job_agent.schemas import RawOpportunity
-from job_agent.settings import Settings, get_settings
+from job_agent.config import Settings, get_settings
 
 log = logging.getLogger(__name__)
 
@@ -24,8 +24,8 @@ class TelegramChannelsConnector:
 
     def _configured(self) -> bool:
         s = self.settings
-        return bool(s.telegram_api_id and s.telegram_api_hash
-                    and os.path.exists(s.telegram_session_path + ".session"))
+        return bool(s.TELEGRAM_API_ID and s.TELEGRAM_API_HASH
+                    and os.path.exists(s.TELEGRAM_SESSION_PATH + ".session"))
 
     async def fetch(self, since: datetime) -> list[RawOpportunity]:
         if not self.channels:
@@ -37,7 +37,7 @@ class TelegramChannelsConnector:
                 return []
             from telethon import TelegramClient
             s = self.settings
-            client = TelegramClient(s.telegram_session_path, s.telegram_api_id, s.telegram_api_hash)
+            client = TelegramClient(s.TELEGRAM_SESSION_PATH, s.TELEGRAM_API_ID, s.TELEGRAM_API_HASH)
         out: list[RawOpportunity] = []
         async with client:
             if not await client.is_user_authorized():

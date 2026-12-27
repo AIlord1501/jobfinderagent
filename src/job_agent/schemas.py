@@ -1,4 +1,4 @@
-"""Pydantic schemas (also usable as Gemini `response_schema`)."""
+"""Pydantic schemas (also usable as litellm `response_format`)."""
 from __future__ import annotations
 
 from datetime import datetime

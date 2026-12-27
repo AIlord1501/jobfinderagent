@@ -6,7 +6,7 @@ import httpx
 
 from job_agent.connectors.base import get_json, html_to_text, unstructured_payload
 from job_agent.schemas import RawOpportunity
-from job_agent.settings import Settings, get_settings
+from job_agent.config import Settings, get_settings
 
 HN_SEARCH = "https://hn.algolia.com/api/v1/search_by_date"
 
@@ -61,12 +61,12 @@ class RedditConnector:
 
     async def fetch(self, since: datetime) -> list[RawOpportunity]:
         s = self.settings
-        if not (s.reddit_client_id and s.reddit_client_secret):
+        if not (s.REDDIT_CLIENT_ID and s.REDDIT_CLIENT_SECRET):
             return []
         import asyncpraw
         out: list[RawOpportunity] = []
-        async with asyncpraw.Reddit(client_id=s.reddit_client_id, client_secret=s.reddit_client_secret,
-                                    user_agent=s.reddit_user_agent) as reddit:
+        async with asyncpraw.Reddit(client_id=s.REDDIT_CLIENT_ID, client_secret=s.REDDIT_CLIENT_SECRET,
+                                    user_agent=s.REDDIT_USER_AGENT) as reddit:
             for name in self.subreddits:
                 sub = await reddit.subreddit(name)
                 async for post in sub.new(limit=self.limit):
