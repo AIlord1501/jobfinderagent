@@ -1,0 +1,25 @@
+# Source configuration. Remove an entry to disable it.
+greenhouse:
+  boards:
+    - {token: stripe, name: Stripe}
+    - {token: airbnb, name: Airbnb}
+    - {token: anthropic, name: Anthropic}
+    - {token: databricks, name: Databricks}
+lever:
+  companies:
+    - {token: spotify, name: Spotify}
+ashby:
+  boards:
+    - {token: ramp, name: Ramp}
+hn:
+  max_pages: 5
+reddit:
+  subreddits: [forhire, remotejs, pythonjobs]
+  limit: 100
+gmail:
+  # LinkedIn is ingested ONLY through job-alert emails (never scraped).
+  query: "from:(jobalerts-noreply@linkedin.com OR jobs-noreply@linkedin.com OR no-reply@wellfound.com OR team@hi.wellfound.com) newer_than:30d"
+  max_messages: 100
+telegram:
+  channels: []   # e.g. ["python_jobs_channel"]
+  limit: 100

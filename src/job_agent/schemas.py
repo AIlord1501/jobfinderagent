@@ -19,13 +19,15 @@ class RawOpportunity(BaseModel):
 
 
 class NormalizedJob(BaseModel):
-    company_norm: str
-    title_norm: str
+    """Flash extraction output. is_job_post=False for spam/recruiter noise/chatter."""
+    is_job_post: bool = True
+    company_norm: str = ""
+    title_norm: str = ""
     location: str | None = None
     work_mode: WorkMode = "unknown"
     apply_type: ApplyType = "unknown"
     contact_target: str | None = None
-    jd_text: str
+    jd_text: str = ""
     min_yoe: int | None = None
     max_yoe: int | None = None
 
