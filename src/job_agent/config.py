@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     BROWSER_PROFILE_DIR: str = "./.browser_profile"
     BROWSER_HEADLESS: bool = True
     OUTPUT_DIR: str = "./output"
+    DEFAULT_RESUME_PATH: str = "./output/resume.pdf"   # used until the M3 resume builder exists
+    FIT_THRESHOLD: int = 75
 
     TELEGRAM_BOT_TOKEN: str = ""
     TELEGRAM_CHAT_ID: str = ""

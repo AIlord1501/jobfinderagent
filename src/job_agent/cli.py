@@ -73,6 +73,53 @@ async def _fill_form(args: argparse.Namespace) -> int:
     return 0 if r.status in ("dry_run_filled", "needs_human") else 1
 
 
+async def _graph_a(args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from job_agent.db.models import Job
+    from job_agent.executor.ats_filler import ATSFiller
+    from job_agent.executor.dispatch import DispatchDeps
+    from job_agent.graphs.apply_graph import (GraphDeps, build_apply_graph, open_checkpointer,
+                                              pending_interrupt, resume_thread, start_thread)
+    from job_agent.llm.client import LLMClient
+    from job_agent.llm.router import answer_question, verify_submission_screenshot
+    s = get_settings()
+    profile = MasterProfile.load(s.PROFILE_PATH)
+    llm = LLMClient(s)
+    engine = make_engine(null_pool=True)
+    sm = make_sessionmaker(engine)
+    try:
+        filler = ATSFiller(profile, sm, llm.embed_text, lambda q: answer_question(q, profile, s),
+                           lambda b: verify_submission_screenshot(b, s), settings=s)
+        gmail = None
+        if args.live:
+            from job_agent.connectors.gmail_alerts import load_gmail_service
+            gmail = load_gmail_service(s)
+        deps = GraphDeps(DispatchDeps(profile, sm, filler, gmail), s)
+        async with open_checkpointer(s) as cp:
+            graph = build_apply_graph(deps, cp)
+            dry = not args.live
+            if args.cmd == "resume-graph-a":
+                decision = {"action": args.action, "cover_note": args.note}
+                res = await resume_thread(graph, args.job_id, decision)
+                print(f"job={args.job_id} outcome={res.get('outcome')} dispatch={res.get('dispatch')}")
+                return 0
+            async with sm() as session:
+                ids = (await session.execute(select(Job.id).where(Job.status == "new")
+                                             .order_by(Job.created_at).limit(args.limit))).scalars().all()
+            for jid in ids:
+                res = await start_thread(graph, jid, dry_run=dry)
+                p = pending_interrupt(res)
+                if p:
+                    print(f"PAUSED job={jid} {p['company']} / {p['role']} score={p['score']} -> awaiting approval")
+                else:
+                    print(f"DONE   job={jid} outcome={res.get('outcome')} reason={res.get('reason')}")
+            print(f"processed {len(ids)} job(s)")
+    finally:
+        await engine.dispose()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="job_agent")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -89,6 +136,15 @@ def main(argv: list[str] | None = None) -> int:
     ff.add_argument("--job-key", default="cli-test")
     ff.add_argument("--dry-run", action="store_true", help="required: never clicks final Submit")
     ff.add_argument("--no-jitter", action="store_true", help="skip the 10-20s anti-ban delay (local mocks only)")
+    rg = sub.add_parser("run-graph-a", help="Run Graph A on new jobs until each pauses at the HITL gate")
+    rg.add_argument("--limit", type=int, default=5)
+    rg.add_argument("--dry-run", action="store_true", help="executors never submit/send (default on)")
+    rg.add_argument("--live", action="store_true", help="allow real dispatch AFTER approval (off by default)")
+    rr = sub.add_parser("resume-graph-a", help="Resume a paused Graph A thread (Telegram bot does this in M3)")
+    rr.add_argument("--job-id", required=True)
+    rr.add_argument("--action", choices=["approve", "skip"], required=True)
+    rr.add_argument("--note", help="edited cover note")
+    rr.add_argument("--live", action="store_true")
     sub.add_parser("auth-gmail", help="one-time Gmail OAuth (run on a machine with a browser)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -96,6 +152,8 @@ def main(argv: list[str] | None = None) -> int:
         from job_agent.connectors.gmail_alerts import authorize_interactive
         authorize_interactive()
         return 0
+    if args.cmd in ("run-graph-a", "resume-graph-a"):
+        return asyncio.run(_graph_a(args))
     if args.cmd == "fill-form":
         if not args.dry_run:
             parser.error("live submission only happens via Graph A after Telegram approval; use --dry-run")
