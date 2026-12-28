@@ -13,7 +13,8 @@ from job_agent.connectors.base import html_to_text, unstructured_payload
 from job_agent.schemas import RawOpportunity
 from job_agent.config import Settings, get_settings
 
-SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
+# readonly for alert ingestion; compose for creating DRAFTS only (sending stays behind the HITL gate)
+SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"]
 JOB_LINK_RE = re.compile(r"/(?:comm/)?jobs/view/(\d+)|wellfound\.com/(?:jobs|l)/([\w-]+)")
 
 

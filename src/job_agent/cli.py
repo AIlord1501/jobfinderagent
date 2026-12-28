@@ -49,6 +49,30 @@ async def _ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _fill_form(args: argparse.Namespace) -> int:
+    from job_agent.db.qa_memory import QA_THRESHOLD  # noqa: F401
+    from job_agent.executor.ats_filler import ATSFiller
+    from job_agent.llm.client import LLMClient
+    from job_agent.llm.router import answer_question, verify_submission_screenshot
+    s = get_settings()
+    if args.no_jitter:
+        s.APPLY_JITTER_MIN = s.APPLY_JITTER_MAX = 0.0
+    profile = MasterProfile.load(s.PROFILE_PATH)
+    llm = LLMClient(s)
+    engine = make_engine(null_pool=True)
+    try:
+        filler = ATSFiller(profile, make_sessionmaker(engine), llm.embed_text,
+                           lambda q: answer_question(q, profile, s),
+                           lambda b: verify_submission_screenshot(b, s), settings=s)
+        r = await filler.fill(args.url, args.ats, args.resume, args.job_key, dry_run=True)
+    finally:
+        await engine.dispose()
+    print(f"status={r.status} reason={r.reason!r}\nscreenshot={r.screenshot_path}\n"
+          f"fields_filled={r.fields_filled} resume_uploaded={r.uploaded_resume}\n"
+          f"answers={r.answers}\nvision_check={r.vision_check}")
+    return 0 if r.status in ("dry_run_filled", "needs_human") else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="job_agent")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -58,6 +82,13 @@ def main(argv: list[str] | None = None) -> int:
     ing.add_argument("--mock", action="store_true", help="offline fixtures + fake LLM")
     ing.add_argument("--since-days", type=int, default=30)
     ing.add_argument("--limit", type=int, help="max items per connector")
+    ff = sub.add_parser("fill-form", help="Fill an ATS application form (dry-run only from the CLI)")
+    ff.add_argument("--url", required=True)
+    ff.add_argument("--ats", choices=["greenhouse", "lever", "ashby", "wellfound"])
+    ff.add_argument("--resume", required=True, help="path to resume PDF")
+    ff.add_argument("--job-key", default="cli-test")
+    ff.add_argument("--dry-run", action="store_true", help="required: never clicks final Submit")
+    ff.add_argument("--no-jitter", action="store_true", help="skip the 10-20s anti-ban delay (local mocks only)")
     sub.add_parser("auth-gmail", help="one-time Gmail OAuth (run on a machine with a browser)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -65,6 +96,10 @@ def main(argv: list[str] | None = None) -> int:
         from job_agent.connectors.gmail_alerts import authorize_interactive
         authorize_interactive()
         return 0
+    if args.cmd == "fill-form":
+        if not args.dry_run:
+            parser.error("live submission only happens via Graph A after Telegram approval; use --dry-run")
+        return asyncio.run(_fill_form(args))
     if not args.once:
         parser.error("only --once is supported until the scheduler milestone")
     return asyncio.run(_ingest(args))

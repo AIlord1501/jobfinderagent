@@ -16,7 +16,7 @@ from job_agent.db.models import Application, Job, RawOpportunity
 SIMILARITY_THRESHOLD = 0.92
 COOLDOWN_DAYS = 90
 # Application statuses that do not count toward the cooldown.
-NON_BLOCKING_APP_STATUSES = ("cancelled", "rejected_by_user")
+NON_BLOCKING_APP_STATUSES = ("cancelled", "rejected_by_user", "dry_run")
 
 
 def compute_content_hash(jd_text: str) -> str:

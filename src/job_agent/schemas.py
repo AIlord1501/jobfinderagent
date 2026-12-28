@@ -112,3 +112,16 @@ class MasterProfile(BaseModel):
         import yaml
         with open(path, encoding="utf-8") as f:
             return cls.model_validate(yaml.safe_load(f))
+
+
+class SubmissionCheck(BaseModel):
+    """Vision-model verdict on a form/confirmation screenshot."""
+    submitted: bool = False          # a success/confirmation message is visible
+    form_filled: bool = False        # form fields appear populated
+    errors_visible: bool = False     # validation errors or captcha visible
+    summary: str = ""
+
+
+class AnswerResult(BaseModel):
+    answer: str = ""
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)

@@ -4,3 +4,5 @@ __pycache__/
 .env
 secrets/
 .pytest_cache/
+.browser_profile/
+output/

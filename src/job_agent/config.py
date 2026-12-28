@@ -18,6 +18,16 @@ class Settings(BaseSettings):
     LLM_TIMEOUT: int = 300
     LLM_MAX_RETRIES: int = 2     # re-asks after malformed JSON
 
+    # --- Apply worker (anti-ban)
+    APPLY_DAILY_CAP: int = 10
+    APPLY_JITTER_MIN: float = 10.0   # seconds of random delay before each application
+    APPLY_JITTER_MAX: float = 20.0
+    ANSWER_CONFIDENCE_MIN: float = 0.85
+    QA_SIMILARITY_MIN: float = 0.88
+    BROWSER_PROFILE_DIR: str = "./.browser_profile"
+    BROWSER_HEADLESS: bool = True
+    OUTPUT_DIR: str = "./output"
+
     TELEGRAM_BOT_TOKEN: str = ""
     TELEGRAM_CHAT_ID: str = ""
     GOOGLE_CREDENTIALS_PATH: str = "./secrets/google_credentials.json"
