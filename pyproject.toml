@@ -1,7 +1,7 @@
 [project]
 name = "job-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "Omnichannel AI job discovery and human-in-the-loop application agent built with LangGraph, PostgreSQL/pgvector, and Playwright"
 readme = "README.md"
 authors = [
     { name = "Antigravity", email = "noreply@github.com" }
